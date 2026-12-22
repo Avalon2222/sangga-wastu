@@ -99,7 +99,7 @@ npm run typecheck
 npm run build
 ```
 
-Tanya jawab berjalan tanpa konfigurasi. Untuk jawaban dari model bahasa, isi `GROQ_API_KEY` (lihat `.env.example`); faktanya tetap dibatasi pada data di `src/data/`.
+Tanya jawab berjalan tanpa konfigurasi. Untuk jawaban dari model bahasa, isi `GROQ_API_KEY` (lihat `.env.example`); faktanya tetap dibatasi pada data di `src/data/`. Setiap permintaan menulis satu baris `[chat]` di log server berisi mode dan model yang dipakai, tanpa isi percakapan, sehingga mudah dicek apakah model bahasa sedang aktif.
 
 ## Struktur
 
