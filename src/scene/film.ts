@@ -41,6 +41,8 @@ export type FilmState = {
 
 const Z0 = 1.452;
 const MARGIN = 1.05;
+/** Foto dilanjutkan sedikit melewati tepinya, supaya pinggirnya tidak terlihat saat kamera bergeser mengikuti kursor. */
+const BLEED = 0.16;
 
 const reliefVertex = /* glsl */ `
 varying vec2 vUv;
@@ -62,6 +64,7 @@ uniform float uGlow;
 uniform float uDim;
 uniform float uAspect;
 uniform float uRef;
+uniform float uHorizon;
 uniform vec4 uDoor;
 varying vec2 vUv;
 
@@ -75,14 +78,19 @@ float gridLine(vec2 cell) {
 }
 
 void main() {
-  if (uHole > 0.5 && vUv.x > uDoor.x && vUv.x < uDoor.z && vUv.y > uDoor.y && vUv.y < uDoor.w) discard;
+  // Di luar tepi foto, gambarnya dicerminkan. Di bawah, garis tanah tetap lurus ke titik hilang.
+  vec2 uv = 1.0 - abs(1.0 - abs(vUv));
+  if (vUv.y > 1.0) uv.x = 0.5 + (uv.x - 0.5) * (uv.y - uHorizon) / (vUv.y - uHorizon);
+  if (uHole > 0.5 && uv.x > uDoor.x && uv.x < uDoor.z && uv.y > uDoor.y && uv.y < uDoor.w) discard;
 
-  vec3 photo = texture2D(uColor, vUv).rgb;
-  float ink = texture2D(uInk, vUv).r;
-  float depth = texture2D(uDepth, vUv).r;
+  vec3 photo = texture2D(uColor, uv).rgb;
+  // Garis gambar kerja berhenti di tepi foto, tidak ikut dicerminkan.
+  vec2 inner = smoothstep(vec2(0.0), vec2(0.006), min(vUv, 1.0 - vUv));
+  float ink = texture2D(uInk, uv).r * inner.x * inner.y;
+  float depth = texture2D(uDepth, uv).r;
   float lum = dot(photo, vec3(0.299, 0.587, 0.114));
-  float y = 1.0 - vUv.y;
-  vec2 p = vUv * vec2(uAspect, 1.0);
+  float y = 1.0 - uv.y;
+  vec2 p = uv * vec2(uAspect, 1.0);
 
   // Tahap 1: gambar kerja di atas kertas biru.
   vec2 cell = p * 26.0;
@@ -104,8 +112,11 @@ void main() {
   vec3 structure = mix(concrete, vec3(0.80, 0.56, 0.24), scaffold * facade * 0.62);
   structure = mix(structure, LINE * 0.85, ink * 0.16);
 
-  float aboveA = smoothstep(uFrontA - 0.008, uFrontA + 0.008, y);
-  float aboveB = smoothstep(uFrontB - 0.008, uFrontB + 0.008, y);
+  // Tahap yang belum mulai tidak boleh mengintip di tepi bawah foto.
+  float edgeA = uFrontA < 0.002 ? -1.0 : uFrontA;
+  float edgeB = uFrontB < 0.002 ? -1.0 : uFrontB;
+  float aboveA = smoothstep(edgeA - 0.008, edgeA + 0.008, y);
+  float aboveB = smoothstep(edgeB - 0.008, edgeB + 0.008, y);
   vec3 color = mix(structure, blueprint, aboveA);
   color = mix(photo, color, aboveB);
 
@@ -120,7 +131,7 @@ void main() {
   // Cahaya dari dalam saat pintu terbuka.
   vec2 center = (uDoor.xy + uDoor.zw) * 0.5;
   vec2 halfSize = (uDoor.zw - uDoor.xy) * 0.5;
-  vec2 q = (vUv - center) / halfSize;
+  vec2 q = (uv - center) / halfSize;
   float away = length(max(abs(q) - 1.0, 0.0) * vec2(1.0, 0.55));
   color += vec3(1.0, 0.70, 0.40) * uGlow * 0.30 * exp(-away * 1.5);
 
@@ -271,6 +282,7 @@ export class Film {
         uDim: { value: 1 },
         uAspect: { value: source.aspect },
         uRef: { value: ref },
+        uHorizon: { value: source.floor?.horizon ?? -1000 },
         uDoor: { value: door ? new THREE.Vector4(door.u0, door.v0, door.u1, door.v1) : new THREE.Vector4(2, 2, 2, 2) },
       },
     });
@@ -314,6 +326,10 @@ export class Film {
     const { aspect, relief, anchor, door } = this.source;
     const cols = aspect >= 1 ? 256 : 144;
     const rows = Math.round(cols / aspect);
+    const padX = Math.ceil(cols * BLEED);
+    const padY = Math.ceil(rows * BLEED);
+    const across = cols + padX * 2;
+    const down = rows + padY * 2;
     const probe = document.createElement("canvas");
     probe.width = cols + 1;
     probe.height = rows + 1;
@@ -327,13 +343,16 @@ export class Film {
     // jarak hanya benda di depan fasad (pohon, tanaman) dan bidang tanah yang dihitung dari perspektif.
     const dead = this.source.dead ?? 0.05;
     const floor = this.source.floor;
-    const positions = new Float32Array((cols + 1) * (rows + 1) * 3);
-    const uvs = new Float32Array((cols + 1) * (rows + 1) * 2);
-    for (let j = 0; j <= rows; j++) {
-      for (let i = 0; i <= cols; i++) {
-        const u = i / cols;
-        const v = j / rows;
-        const over = at(i, j) - ref - dead;
+    const positions = new Float32Array((across + 1) * (down + 1) * 3);
+    const uvs = new Float32Array((across + 1) * (down + 1) * 2);
+    for (let j = 0; j <= down; j++) {
+      for (let i = 0; i <= across; i++) {
+        // Titik di luar foto memakai jarak dari tepi terdekat.
+        const col = Math.min(cols, Math.max(0, i - padX));
+        const row = Math.min(rows, Math.max(0, j - padY));
+        const u = col / cols;
+        const v = row / rows;
+        const over = at(col, row) - ref - dead;
         // Di atas garis tanah semuanya ikut bidang fasad; tajuk pohon tidak ditarik maju.
         const lift = floor ? ease(clamp01((v - (floor.v - 0.1)) / 0.08)) : 1;
         let near = 1 + relief * lift * (over > 0 ? (over * over) / (over + 0.03) : 0);
@@ -347,22 +366,24 @@ export class Film {
         }
         if (floor && v > floor.v) near = Math.max(near, 1 + (v - floor.v) / (floor.v - floor.horizon));
         const z = Z0 / Math.min(7.5, near);
-        const k = (j * (cols + 1) + i) * 3;
-        positions[k] = ((u - 0.5) * aspect * z) / Z0;
-        positions[k + 1] = ((0.5 - v) * z) / Z0;
+        const outU = (i - padX) / cols;
+        const outV = (j - padY) / rows;
+        const k = (j * (across + 1) + i) * 3;
+        positions[k] = ((outU - 0.5) * aspect * z) / Z0;
+        positions[k + 1] = ((0.5 - outV) * z) / Z0;
         positions[k + 2] = -z;
-        const t = (j * (cols + 1) + i) * 2;
-        uvs[t] = u;
-        uvs[t + 1] = v;
+        const t = (j * (across + 1) + i) * 2;
+        uvs[t] = outU;
+        uvs[t + 1] = outV;
       }
     }
-    const index = new Uint32Array(cols * rows * 6);
+    const index = new Uint32Array(across * down * 6);
     let n = 0;
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const a = j * (cols + 1) + i;
+    for (let j = 0; j < down; j++) {
+      for (let i = 0; i < across; i++) {
+        const a = j * (across + 1) + i;
         const b = a + 1;
-        const c = a + cols + 1;
+        const c = a + across + 1;
         const e = c + 1;
         index[n++] = a;
         index[n++] = c;
