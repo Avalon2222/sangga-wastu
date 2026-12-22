@@ -5,7 +5,7 @@ import { readCode } from "../track.ts";
 import type { Lang } from "../types.ts";
 import { budgetLines, estimateCard, isReady, readBrief, trackCard } from "./plan.ts";
 import type { Brief, Card } from "./plan.ts";
-import { quickReply } from "./quick.ts";
+import { conceptReply, quickReply } from "./quick.ts";
 import type { Reply } from "./quick.ts";
 
 export type Turn = { role: "user" | "assistant"; text: string };
@@ -25,9 +25,9 @@ export function talksSizing(text: string): boolean {
 }
 
 /**
- * Jawaban yang sepenuhnya dihitung mesin: kartu progres untuk kode pantau, kartu estimasi
- * untuk kebutuhan yang sudah lengkap, dan pilihan luas untuk anggaran tanpa luas.
- * Null berarti tidak ada yang bisa dihitung dari pesan terakhir.
+ * Jawaban yang tidak diserahkan ke model bahasa: kartu progres untuk kode pantau, kartu estimasi
+ * untuk kebutuhan yang sudah lengkap, pilihan luas untuk anggaran tanpa luas, dan keterangan
+ * bahwa situs ini proyek konsep. Null berarti pesan terakhir tidak termasuk semuanya.
  */
 export function engineAnswer(turns: Turn[], lang: Lang): Answer | null {
   const id = lang === "id";
@@ -67,7 +67,7 @@ export function engineAnswer(turns: Turn[], lang: Lang): Answer | null {
     return { section: "estimasi", card: estimateCard(brief, lang), text: id ? "Ini perkiraan awalnya." : "Here is a first estimate." };
   }
 
-  return null;
+  return conceptReply(text, lang);
 }
 
 /** Pertanyaan balik kalau jenis bangunan atau luasnya belum disebut. Null kalau tidak ada yang perlu ditanyakan. */

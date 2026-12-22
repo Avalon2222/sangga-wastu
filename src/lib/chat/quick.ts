@@ -22,6 +22,22 @@ export function priceLines(kind: Kind, lang: Lang): string {
   return grades.map((grade) => `${gradeInfo[grade].name[lang]}: ${rupiahShort(info.base[grade], lang)}/m²`).join("\n");
 }
 
+const conceptNote = (lang: Lang): Reply => ({
+  text:
+    lang === "id"
+      ? `${site.name} adalah proyek konsep buatan ${site.studio.name}. Perusahaan, proyek, dan angkanya adalah data contoh. Fungsinya nyata: kalkulator, dasbor pantau, dan obrolan ini bisa dicoba.`
+      : `${site.name} is a concept project by ${site.studio.name}. The company, projects and figures are sample data. The features are real: the estimator, tracking dashboard and this chat all work.`,
+});
+
+/** Pertanyaan apakah perusahaan ini nyata selalu dijawab apa adanya. Null kalau pesannya bukan soal itu. */
+export function conceptReply(raw: string, lang: Lang): Reply | null {
+  const text = raw.toLowerCase();
+  const asked =
+    has(text, "beneran|sungguhan|fiktif|bohongan|palsu|abal-abal|real company|fake|proyek konsep|concept project|data contoh|sample data|adfa|siapa yang (buat|bikin)|who (made|built)") ||
+    /(perusahaan|kontraktor|pt|situs|web|website)\s+(ini\s+|kalian\s+)?(asli|nyata|resmi|demo)|(is|are) (this|it|you)( a| an)? (real|legit|actual)|(cuma|hanya|just a) demo/i.test(text);
+  return asked ? conceptNote(lang) : null;
+}
+
 const extras: [AddonId, string][] = [
   ["kolam", "kolam|kolam renang|pool|swimming pool"],
   ["surya", "panel surya|surya|solar|plts"],
@@ -47,13 +63,8 @@ export function quickReply(raw: string, lang: Lang): Reply {
   const text = raw.toLowerCase();
   const kind = readKind(text);
 
-  if (has(text, "asli|beneran|sungguhan|nyata|fiktif|real company|is this real|fake|konsep|concept|demo|adfa|siapa yang buat|who (made|built)")) {
-    return {
-      text: id
-        ? `${site.name} adalah proyek konsep buatan ${site.studio.name}. Perusahaan, proyek, dan angkanya adalah data contoh. Fungsinya nyata: kalkulator, dasbor pantau, dan obrolan ini bisa dicoba.`
-        : `${site.name} is a concept project by ${site.studio.name}. The company, projects and figures are sample data. The features are real: the estimator, tracking dashboard and this chat all work.`,
-    };
-  }
+  const concept = conceptReply(raw, lang);
+  if (concept) return concept;
 
   if (has(text, "di mana|dimana|where|alamat|address") && has(text, "kantor|office|kalian|anda|kamu|workshop|lokasi|alamat|address|you")) {
     return {

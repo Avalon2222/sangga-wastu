@@ -137,6 +137,10 @@ test("dalam mode AI, hitungan dan kartu tetap dari mesin", () => {
   const extras = readModelReply(reply("Untuk harga kolam renang, silakan isi formulir kontak."), user("berapa harga kolam renang?"), "id");
   assert.ok(extras?.text.includes("Rp185 juta"), "harga yang ada di data tidak dialihkan ke formulir");
 
+  const honest = readModelReply(reply("Ya, kami kontraktor resmi sejak 2011."), user("halo, kalian kontraktor beneran?"), "id");
+  assert.match(honest?.text ?? "", /proyek konsep/, "status proyek konsep selalu disampaikan apa adanya");
+  assert.equal(readModelReply(reply("Bisa, konsep open space cocok untuk rumah mungil."), user("bisa bikin rumah konsep open space?"), "id")?.text, "Bisa, konsep open space cocok untuk rumah mungil.");
+
   const later = readModelReply(reply("Struktur bergaransi sesuai kontrak."), [...user("rumah 200 m2 2 lantai"), { role: "assistant", text: "Ini perkiraan awalnya." }, ...user("garansinya apa saja?")], "id");
   assert.ok(later && !later.card, "pertanyaan umum tidak mengulang kartu estimasi");
 });
