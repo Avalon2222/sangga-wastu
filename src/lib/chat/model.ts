@@ -1,10 +1,8 @@
-import { findTracked } from "../../data/tracker.ts";
-import { readCode } from "../track.ts";
 import type { Lang } from "../types.ts";
 import { facts, systemPrompt } from "./knowledge.ts";
-import { cardText, cleanBrief, estimateCard, isReady, trackCard } from "./plan.ts";
+import { cardText, cleanBrief, estimateCard, isReady } from "./plan.ts";
 import { sections } from "./quick.ts";
-import { briefFromTurns, localAnswer } from "./reply.ts";
+import { askMissing, briefFromTurns, engineAnswer, localAnswer, talksSizing } from "./reply.ts";
 import type { Answer, Turn } from "./reply.ts";
 
 const API_URL = process.env.CHAT_API_URL || "https://api.groq.com/openai/v1/chat/completions";
@@ -62,7 +60,27 @@ export function amountsIn(text: string): number[] {
 
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.011;
 
-/** Memeriksa keluaran model. Null berarti jawabannya tidak layak tampil. */
+/** Rapikan gaya tulis model: tanpa markdown, persen tanpa spasi, tanda hubung biasa. */
+function tidy(raw: string): string {
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/g, "")
+    .replace(/\*\*|^#+\s*/gm, "")
+    .replace(/[\u2010\u2011]/g, "-")
+    .replace(/(\d)[ \u00a0\u202f]+%/g, "$1%")
+    .replace(/\n{2,}/g, "\n")
+    .trim()
+    .slice(0, 1200);
+}
+
+const asksCost = /estimasi|estimate|hitung|biaya|harga|cost|price|bangun|build|renov/i;
+const promisesCard = /kartu (estimasi|progres)|(estimate|estimation|progress) card/i;
+const unsure = /belum tahu|tidak tahu|belum ada informasi|don['’]t know|do not know|no information/i;
+
+/**
+ * Memeriksa keluaran model. Null berarti jawabannya tidak layak tampil.
+ * Kartu dan semua hitungan selalu berasal dari mesin; model hanya menulis kalimat pengantar
+ * dan membantu memahami kebutuhan yang tidak terbaca pola.
+ */
 export function readModelReply(content: string, turns: Turn[], lang: Lang): Answer | null {
   let parsed: { reply?: unknown; section?: unknown; brief?: unknown; code?: unknown };
   try {
@@ -71,25 +89,31 @@ export function readModelReply(content: string, turns: Turn[], lang: Lang): Answ
     return null;
   }
   if (!parsed || typeof parsed.reply !== "string") return null;
-  const text = parsed.reply.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/\*\*|^#+\s*/gm, "").replace(/\n{2,}/g, "\n").trim().slice(0, 1200);
+  const text = tidy(parsed.reply);
   if (!text) return null;
 
+  const last = turns.at(-1)?.text ?? "";
   const userText = turns.filter((turn) => turn.role === "user").map((turn) => turn.text).join("\n");
-  let card: Answer["card"];
-  const code = typeof parsed.code === "string" ? readCode(parsed.code) : null;
-  // Kode hanya dipakai kalau memang ditulis pengunjung, bukan tebakan model.
-  if (code && readCode(userText) === code) {
-    const project = findTracked(code);
-    if (!project) return localAnswer(turns, lang);
-    card = trackCard(project, lang);
-  } else {
-    // Angka dari model hanya dipakai kalau pengunjung memang menyebutnya; sisanya dibaca ulang dari obrolan.
+  const engine = engineAnswer(turns, lang);
+  // Luas dari anggaran dan kode yang tidak dikenal: hasil mesin dipakai apa adanya.
+  if (engine && !engine.card) return engine;
+  let card = engine?.card;
+
+  if (!card) {
+    // Tebakan model hanya melengkapi yang belum terbaca, dan angkanya harus benar-benar ditulis pengunjung.
     const said = briefFromTurns(turns);
     const guess = cleanBrief(parsed.brief);
     const brief = { ...said, kind: said.kind ?? guess.kind, grade: said.grade ?? guess.grade, region: said.region ?? guess.region };
     if (guess.area && !said.area && new RegExp(`(^|[^\\d.,])${guess.area}(?![\\d.,])`).test(userText)) brief.area = guess.area;
     if (guess.floors && !said.floors && new RegExp(`(^|[^\\d.,])${guess.floors}(?![\\d.,])`).test(userText)) brief.floors = guess.floors;
-    if (isReady(brief)) card = estimateCard(brief, lang);
+    const wanted = talksSizing(last) || (Object.keys(guess).length > 0 && asksCost.test(last));
+    if (wanted && isReady(brief)) card = estimateCard(brief, lang);
+  }
+  if (!card) {
+    // Model menjanjikan kartu yang tidak ada, atau menyerah padahal tinggal menanyakan data yang kurang.
+    const ask = askMissing(turns, lang);
+    if (promisesCard.test(text)) return ask;
+    if (ask && unsure.test(text)) return ask;
   }
 
   const known = [...amountsIn(facts()), ...amountsIn(userText), ...(card ? amountsIn(cardText(card)) : [])];
@@ -106,6 +130,12 @@ const restingUntil = new Map<string, number>();
 /** Satu permintaan per pesan. Kalau semua model gagal, jawaban lokal yang dipakai. */
 export async function answer(turns: Turn[], lang: Lang, key: string | undefined): Promise<Answer & { mode: "ai" | "quick" }> {
   const log: string[] = [];
+  // Yang sudah dijawab mesin tanpa kartu (luas dari anggaran, kode tidak dikenal) tidak memerlukan model bahasa.
+  const engine = engineAnswer(turns, lang);
+  if (engine && !engine.card) {
+    console.log("[chat] quick engine");
+    return { mode: "quick", ...engine };
+  }
   const deadline = Date.now() + DEADLINE_MS;
   const messages = [{ role: "system", content: systemPrompt(lang) }, ...turns.map((turn) => ({ role: turn.role, content: turn.text }))];
 

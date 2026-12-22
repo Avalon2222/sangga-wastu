@@ -16,11 +16,20 @@ export function briefFromTurns(turns: Turn[]): Brief {
   return turns.filter((turn) => turn.role === "user").reduce<Brief>((brief, turn) => ({ ...brief, ...readBrief(turn.text) }), {});
 }
 
+/** Pesan ini menyebut ukuran, anggaran, spesifikasi, atau lokasi bangunan, bukan sekadar bertanya soal garansi, termin, atau izin. */
+export function talksSizing(text: string): boolean {
+  const fresh = readBrief(text);
+  const sizing = fresh.area !== undefined || fresh.budget !== undefined || fresh.floors !== undefined || fresh.grade !== undefined || fresh.region !== undefined;
+  const asksOther = /garansi|warranty|termin|pembayaran|payment|izin|pbg|slf|permit|berapa lama|how long/i.test(text) && fresh.area === undefined && fresh.budget === undefined;
+  return sizing && !asksOther;
+}
+
 /**
- * Jawaban tanpa model bahasa. Kode pantau dijawab dengan kartu progres, kebutuhan bangunan
- * dijawab dengan kartu estimasi, sisanya dengan jawaban kata kunci.
+ * Jawaban yang sepenuhnya dihitung mesin: kartu progres untuk kode pantau, kartu estimasi
+ * untuk kebutuhan yang sudah lengkap, dan pilihan luas untuk anggaran tanpa luas.
+ * Null berarti tidak ada yang bisa dihitung dari pesan terakhir.
  */
-export function localAnswer(turns: Turn[], lang: Lang): Answer {
+export function engineAnswer(turns: Turn[], lang: Lang): Answer | null {
   const id = lang === "id";
   const text = turns.at(-1)?.text ?? "";
 
@@ -38,32 +47,18 @@ export function localAnswer(turns: Turn[], lang: Lang): Answer {
 
   const fresh = readBrief(text);
   const brief = briefFromTurns(turns);
-  const sizing = fresh.area !== undefined || fresh.budget !== undefined || fresh.floors !== undefined || fresh.grade !== undefined || fresh.region !== undefined;
-  const asksOther = /garansi|warranty|termin|pembayaran|payment|izin|pbg|slf|permit|berapa lama|how long/i.test(text) && fresh.area === undefined && fresh.budget === undefined;
 
-  if (sizing && !asksOther) {
+  if (talksSizing(text)) {
     if (isReady(brief)) {
       return { section: "estimasi", card: estimateCard(brief, lang), text: id ? "Ini perkiraan awalnya. Buka di kalkulator untuk mengatur spesifikasi dan pekerjaan tambahan." : "Here is a first estimate. Open it in the estimator to adjust the specification and extras." };
     }
     if (brief.budget && !brief.area) {
       const kind = brief.kind ?? "rumah";
-      const floors = brief.floors ?? (kind === "rumah" ? 2 : 1);
-      const lines = budgetLines(brief.budget, kind, Math.min(floors, kindInfo[kind].maxFloors), brief.region ?? "jabodetabek", lang);
+      const floors = Math.min(brief.floors ?? (kind === "rumah" ? 2 : 1), kindInfo[kind].maxFloors);
+      const lines = budgetLines(brief.budget, kind, floors, brief.region ?? "jabodetabek", lang);
       return {
         section: "estimasi",
         text: `${id ? `Dengan ${rupiahShort(brief.budget, lang)}, ${kindInfo[kind].name.id.toLowerCase()} ${floors} lantai yang bisa dibangun:` : `With ${rupiahShort(brief.budget, lang)}, a ${floors}-storey ${kindInfo[kind].name.en.toLowerCase()} could be:`}\n${lines.join("\n")}\n${id ? "Sebutkan luas yang diinginkan untuk rincian lengkapnya." : "Give me a floor area for the full breakdown."}`,
-      };
-    }
-    if (brief.area && !brief.kind) {
-      return {
-        section: "estimasi",
-        text: `${id ? `Luas ${brief.area} m² untuk bangunan apa?` : `What kind of building is the ${brief.area} m² for?`}\n${kinds.map((kind) => `• ${kindInfo[kind].name[lang]}`).join("\n")}`,
-      };
-    }
-    if (brief.kind && !brief.area) {
-      return {
-        section: "estimasi",
-        text: id ? `Berapa luas ${kindInfo[brief.kind].name.id.toLowerCase()} yang direncanakan? Contoh: "200 m2" atau "10 x 15".` : `What floor area do you have in mind? For example "200 m2" or "10 x 15".`,
       };
     }
   }
@@ -72,5 +67,30 @@ export function localAnswer(turns: Turn[], lang: Lang): Answer {
     return { section: "estimasi", card: estimateCard(brief, lang), text: id ? "Ini perkiraan awalnya." : "Here is a first estimate." };
   }
 
-  return quickReply(text, lang);
+  return null;
+}
+
+/** Pertanyaan balik kalau jenis bangunan atau luasnya belum disebut. Null kalau tidak ada yang perlu ditanyakan. */
+export function askMissing(turns: Turn[], lang: Lang): Answer | null {
+  const id = lang === "id";
+  if (!talksSizing(turns.at(-1)?.text ?? "")) return null;
+  const brief = briefFromTurns(turns);
+  if (brief.area && !brief.kind) {
+    return {
+      section: "estimasi",
+      text: `${id ? `Luas ${brief.area} m² untuk bangunan apa?` : `What kind of building is the ${brief.area} m² for?`}\n${kinds.map((kind) => `• ${kindInfo[kind].name[lang]}`).join("\n")}`,
+    };
+  }
+  if (brief.kind && !brief.area) {
+    return {
+      section: "estimasi",
+      text: id ? `Berapa luas ${kindInfo[brief.kind].name.id.toLowerCase()} yang direncanakan? Contoh: "200 m2" atau "10 x 15".` : `What floor area do you have in mind? For example "200 m2" or "10 x 15".`,
+    };
+  }
+  return null;
+}
+
+/** Jawaban tanpa model bahasa: hasil hitung mesin, pertanyaan balik, atau jawaban kata kunci. */
+export function localAnswer(turns: Turn[], lang: Lang): Answer {
+  return engineAnswer(turns, lang) ?? askMissing(turns, lang) ?? quickReply(turns.at(-1)?.text ?? "", lang);
 }

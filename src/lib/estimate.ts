@@ -98,7 +98,8 @@ export const addons = [
 export type AddonId = (typeof addons)[number]["id"];
 export const addonIds = addons.map((addon) => addon.id) as AddonId[];
 
-function addonCost(id: AddonId, kind: Kind, area: number, build: number): number {
+/** Biaya satu pekerjaan tambahan: sebagian tetap, sebagian mengikuti luas atau biaya fisik. */
+export function addonCost(id: AddonId, kind: Kind, area: number, build: number): number {
   switch (id) {
     case "desain":
       return build * 0.05;

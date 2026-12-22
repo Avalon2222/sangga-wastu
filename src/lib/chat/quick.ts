@@ -6,7 +6,8 @@ import { gradeInfo, grades, kindInfo, regions } from "../estimate.ts";
 import type { Kind } from "../estimate.ts";
 import { rupiahShort } from "../format.ts";
 import type { Lang } from "../types.ts";
-import { readKind } from "./plan.ts";
+import type { AddonId } from "../estimate.ts";
+import { addonLines, readKind } from "./plan.ts";
 
 export const sections = ["layanan", "proyek", "proses", "estimasi", "pantau", "tanya", "kontak"] as const;
 export type Section = (typeof sections)[number];
@@ -54,6 +55,20 @@ export function quickReply(raw: string, lang: Lang): Reply {
   }
 
   if (has(text, "izin|pbg|slf|imb|permit|simbg|perizinan")) return { text: faq("izin", lang), section: "layanan" };
+
+  const extras: [AddonId, string][] = [
+    ["kolam", "kolam|kolam renang|pool|swimming pool"],
+    ["surya", "panel surya|surya|solar|plts"],
+    ["smart", "smart home|cctv"],
+    ["lanskap", "lanskap|landscape|taman|garden|carport"],
+  ];
+  const asked = extras.filter(([, pattern]) => has(text, pattern)).map(([addon]) => addon);
+  if (asked.length || has(text, "pekerjaan tambahan|add-?ons?|extras")) {
+    return {
+      text: `${id ? "Harga pekerjaan tambahan, di luar biaya fisik bangunan:" : "Prices for extras, on top of the build cost:"}\n${addonLines(lang, asked).join("\n")}\n${id ? "Semuanya bisa ditambahkan di kalkulator estimasi." : "You can add any of them in the estimator."}`,
+      section: "estimasi",
+    };
+  }
 
   if (has(text, "pantau|progres|progress|track|tracking|kurva s|s-curve|laporan|kode proyek|dasbor|dashboard")) {
     return {

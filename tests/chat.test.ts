@@ -81,6 +81,15 @@ test("pertanyaan umum dijawab dari data situs", () => {
   }
 });
 
+test("harga pekerjaan tambahan dijawab dari rumus kalkulator", () => {
+  const pool = ask("berapa harga bangun kolam renang dan panel surya?").text;
+  assert.ok(pool.includes("Rp185 juta") && pool.includes("Rp78 juta"));
+  assert.ok(!pool.includes("Smart home"), "hanya yang ditanyakan");
+  const house: EstimateInput = { kind: "rumah", area: 200, floors: 2, grade: "menengah", region: "jabodetabek", addons: ["kolam", "surya"] };
+  const amounts = estimate(house).addons.map((addon) => rupiahShort(addon.amount));
+  assert.deepEqual(amounts, ["Rp185 juta", "Rp78 juta"]);
+});
+
 test("nominal dalam jawaban model dikenali", () => {
   assert.deepEqual(amountsIn("Rp5,2 juta per m2, total Rp1,25 miliar atau Rp4.697.000.000"), [5_200_000, 1_250_000_000, 4_697_000_000]);
   assert.deepEqual(amountsIn("Rp7.2 million per sqm"), [7_200_000]);
@@ -98,12 +107,44 @@ test("jawaban model dengan nominal karangan ditolak, kartu tetap dari mesin hitu
   assert.ok(known, "harga yang ada di data boleh disebut");
 });
 
+test("ukuran panjang kali lebar dibaca dalam berbagai cara tulis", () => {
+  assert.equal(readArea("3-storey shophouse, 6 by 15 metres, in Bali"), 90);
+  assert.equal(readArea("ruko 6 x 15 meter"), 90);
+  assert.equal(readArea("lahan 6m x 15m"), 90);
+  assert.equal(readArea("tanah 8 kali 20"), 160);
+  assert.equal(readArea("rumah 200 m2 di lahan 10 x 20"), 200);
+  assert.equal(readArea("termin dibayar 4 kali 25%"), undefined);
+  assert.equal(readArea("rumah 2 lantai"), undefined);
+});
+
+test("dalam mode AI, hitungan dan kartu tetap dari mesin", () => {
+  const reply = (text: string, brief: unknown = null) => JSON.stringify({ reply: text, section: "", brief, code: "" });
+
+  const budget = readModelReply(reply("Maaf, belum tahu."), user("budget saya cuma 1,5 miliar, dapat rumah seluas apa?"), "id");
+  assert.match(budget?.text ?? "", /^Dengan Rp1,5 miliar/);
+
+  assert.equal(readModelReply(reply("Silakan lihat kartu estimasi di bawah."), user("halo"), "id"), null, "kartu yang tidak ada tidak boleh dijanjikan");
+  const missing = readModelReply(reply("Silakan lihat kartu estimasi di bawah."), user("mau bangun ruko 3 lantai di Bali"), "id");
+  assert.match(missing?.text ?? "", /^Berapa luas/);
+
+  const lot = readModelReply(reply("Here is a first estimate for your shophouse."), user("3-storey shophouse, 6 by 15 metres, in Bali"), "en");
+  assert.equal(lot?.card?.action.type, "estimate");
+  assert.equal(lot?.card?.headline, localAnswer(user("ruko 3 lantai 90 m2 bali"), "en").card?.headline);
+
+  const style = readModelReply(reply("Uang muka 20 % saat kontrak, lalu tahap pra\u2011konstruksi."), user("bayarnya gimana?"), "id");
+  assert.equal(style?.text, "Uang muka 20% saat kontrak, lalu tahap pra-konstruksi.");
+
+  const later = readModelReply(reply("Struktur bergaransi sesuai kontrak."), [...user("rumah 200 m2 2 lantai"), { role: "assistant", text: "Ini perkiraan awalnya." }, ...user("garansinya apa saja?")], "id");
+  assert.ok(later && !later.card, "pertanyaan umum tidak mengulang kartu estimasi");
+});
+
 test("pengetahuan untuk model memuat data situs dan tetap ringkas", () => {
   for (const lang of ["id", "en"] as const) {
     const prompt = systemPrompt(lang);
     assert.ok(prompt.length < 8000, `${lang}: ${prompt.length} karakter`);
     assert.ok(prompt.includes("SW-2417"));
     assert.ok(prompt.includes(fullAddress));
+    assert.ok(prompt.includes("Rp185 juta") && prompt.includes("Makassar"), "harga pekerjaan tambahan dan contoh kota luar Jawa ikut dimuat");
   }
   assert.ok(faqs.length >= 6);
 });

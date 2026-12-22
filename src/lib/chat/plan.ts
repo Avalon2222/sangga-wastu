@@ -1,6 +1,6 @@
-import { addons, areaForBudget, estimate, gradeInfo, grades, kindInfo, kinds, normalize, regionIds, regions } from "../estimate.ts";
-import type { EstimateInput, Grade, Kind, RegionId } from "../estimate.ts";
-import { monthsLabel, number, rupiahShort, weeksLabel } from "../format.ts";
+import { addonCost, addons, areaForBudget, estimate, gradeInfo, grades, kindInfo, kinds, normalize, regionIds, regions } from "../estimate.ts";
+import type { AddonId, EstimateInput, Grade, Kind, RegionId } from "../estimate.ts";
+import { monthsLabel, number, rupiah, rupiahShort, weeksLabel } from "../format.ts";
 import { snapshot } from "../track.ts";
 import type { Tracked } from "../track.ts";
 import type { Lang } from "../types.ts";
@@ -44,10 +44,23 @@ function parseAmount(raw: string): number {
 }
 
 export function readArea(text: string): number | undefined {
-  const lot = text.match(/(\d{1,3})\s*(?:x|×)\s*(\d{1,3})(?:\s*(?:m|meter))?(?![\d.,])/i);
-  const direct = text.match(/(\d[\d.,]*)\s*(?:m2|m²|m\^2|meter persegi|meter2|meter|sqm|sq\.? ?m|square met(?:er|re)s?)(?![a-z])/i);
+  // "6 x 15", "6 x 15 meter", "6m x 15m", "6 by 15 metres", "6 kali 15".
+  const lot = text.match(/(\d{1,3})\s*(?:m|meter|metres?|meters)?\s*(?:x|×|by|kali)\s*(\d{1,3})(?![\d.,]|\s*(?:%|persen|percent|jam|hari|minggu|bulan|tahun|lantai|kamar|orang))/i);
+  const square = text.match(/(\d[\d.,]*)\s*(?:m2|m²|m\^2|meter persegi|meter2|sqm|sq\.? ?m|square met(?:er|re)s?)(?![a-z])/i);
+  const plain = text.match(/(\d[\d.,]*)\s*(?:meter|metres?|meters)(?![a-z0-9])/i);
   const typed = text.match(/(?:luas(?:nya)?|tipe|type|ukuran)\s*(?:bangunan\s*)?(\d{2,5})(?![\d.,]*\s*(?:juta|jt|miliar|milyar|lantai))/i);
-  const value = direct ? parseAmount(direct[1]!) : typed ? Number(typed[1]) : lot ? Number(lot[1]) * Number(lot[2]) : NaN;
+  // Angka bersatuan yang sebenarnya sisi kedua dari "panjang x lebar" tidak dibaca sebagai luas.
+  const inLot = (match: RegExpMatchArray | null) => Boolean(match && lot && match.index! >= lot.index! && match.index! < lot.index! + lot[0].length);
+  const value =
+    square && !inLot(square)
+      ? parseAmount(square[1]!)
+      : typed
+        ? Number(typed[1])
+        : lot
+          ? Number(lot[1]) * Number(lot[2])
+          : plain
+            ? parseAmount(plain[1]!)
+            : NaN;
   return Number.isFinite(value) && value >= 10 && value <= 50_000 ? Math.round(value) : undefined;
 }
 
@@ -202,3 +215,23 @@ export function trackCard(project: Tracked, lang: Lang): Card {
 export const cardText = (card: Card) => [card.title, card.headline, ...card.lines].join(" ");
 
 export const addonNames = (lang: Lang) => addons.map((addon) => addon.name[lang]).join(", ");
+
+/** Tarif satu pekerjaan tambahan dalam kalimat, dibaca dari rumus yang sama dengan kalkulator. */
+function addonRate(id: AddonId, lang: Lang, kind: Kind = "rumah"): string {
+  const fixed = addonCost(id, kind, 0, 0);
+  const perM2 = addonCost(id, kind, 1, 0) - fixed;
+  const share = addonCost(id, kind, 0, 100) - fixed;
+  if (share) return lang === "id" ? `${share}% dari biaya fisik` : `${share}% of the build cost`;
+  return perM2 ? `${rupiahShort(fixed, lang)} + ${rupiah(perM2, lang)}/m²` : rupiahShort(fixed, lang);
+}
+
+/** Daftar harga pekerjaan tambahan, satu baris per pekerjaan. */
+export function addonLines(lang: Lang, only?: readonly AddonId[]): string[] {
+  return addons
+    .filter((addon) => !only?.length || only.includes(addon.id))
+    .map((addon) => {
+      const office = addon.id === "izin" ? ` (${lang === "id" ? "kantor dan gudang" : "offices and warehouses"}: ${addonRate("izin", lang, "kantor")})` : "";
+      const note = addon.id === "desain" || addon.id === "smart" ? "" : ` ${addon.note[lang]}.`;
+      return `• ${addon.name[lang]}: ${addonRate(addon.id, lang)}${office}.${note}`;
+    });
+}

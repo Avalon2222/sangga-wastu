@@ -94,7 +94,7 @@ Buka `http://localhost:3000`. Beberapa parameter berguna untuk demo:
 - `?kode=SW-2502#pantau` langsung membuka dasbor proyek tersebut.
 
 ```bash
-npm test          # 28 tes untuk mesin estimasi, pantauan proyek, tanya jawab, dan konsistensi data
+npm test          # 31 tes untuk mesin estimasi, pantauan proyek, tanya jawab, dan konsistensi data
 npm run typecheck
 npm run build
 ```
