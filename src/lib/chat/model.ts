@@ -1,7 +1,7 @@
 import type { Lang } from "../types.ts";
 import { facts, systemPrompt } from "./knowledge.ts";
 import { cardText, cleanBrief, estimateCard, isReady } from "./plan.ts";
-import { sections } from "./quick.ts";
+import { addonReply, sections } from "./quick.ts";
 import { askMissing, briefFromTurns, engineAnswer, localAnswer, talksSizing } from "./reply.ts";
 import type { Answer, Turn } from "./reply.ts";
 
@@ -74,6 +74,7 @@ function tidy(raw: string): string {
 
 const asksCost = /estimasi|estimate|hitung|biaya|harga|cost|price|bangun|build|renov/i;
 const promisesCard = /kartu (estimasi|progres)|(estimate|estimation|progress) card/i;
+const asksPrice = /harga|biaya|berapa|tarif|price|cost|how much/i;
 const unsure = /belum tahu|tidak tahu|belum ada informasi|don['’]t know|do not know|no information/i;
 
 /**
@@ -115,6 +116,10 @@ export function readModelReply(content: string, turns: Turn[], lang: Lang): Answ
     if (promisesCard.test(text)) return ask;
     if (ask && unsure.test(text)) return ask;
   }
+
+  // Harga pekerjaan tambahan ada di data, jadi jawaban tanpa angka diganti daftar harganya.
+  const extras = card ? null : addonReply(last, lang);
+  if (extras && asksPrice.test(last) && amountsIn(text).length === 0) return extras;
 
   const known = [...amountsIn(facts()), ...amountsIn(userText), ...(card ? amountsIn(cardText(card)) : [])];
   if (amountsIn(text).some((amount) => !known.some((item) => near(item, amount)))) return null;

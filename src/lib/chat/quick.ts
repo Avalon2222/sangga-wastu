@@ -22,6 +22,25 @@ export function priceLines(kind: Kind, lang: Lang): string {
   return grades.map((grade) => `${gradeInfo[grade].name[lang]}: ${rupiahShort(info.base[grade], lang)}/m²`).join("\n");
 }
 
+const extras: [AddonId, string][] = [
+  ["kolam", "kolam|kolam renang|pool|swimming pool"],
+  ["surya", "panel surya|surya|solar|plts"],
+  ["smart", "smart home|cctv"],
+  ["lanskap", "lanskap|landscape|taman|garden|carport"],
+];
+
+/** Harga pekerjaan tambahan yang ditanyakan. Null kalau pesannya bukan soal pekerjaan tambahan. */
+export function addonReply(raw: string, lang: Lang): Reply | null {
+  const id = lang === "id";
+  const text = raw.toLowerCase();
+  const asked = extras.filter(([, pattern]) => has(text, pattern)).map(([addon]) => addon);
+  if (!asked.length && !has(text, "pekerjaan tambahan|add-?ons?|extras")) return null;
+  return {
+    text: `${id ? "Harga pekerjaan tambahan, di luar biaya fisik bangunan:" : "Prices for extras, on top of the build cost:"}\n${addonLines(lang, asked).join("\n")}\n${id ? "Semuanya bisa ditambahkan di kalkulator estimasi." : "You can add any of them in the estimator."}`,
+    section: "estimasi",
+  };
+}
+
 /** Jawaban kata kunci dari data di berkas, dipakai saat model bahasa tidak tersedia. */
 export function quickReply(raw: string, lang: Lang): Reply {
   const id = lang === "id";
@@ -56,19 +75,8 @@ export function quickReply(raw: string, lang: Lang): Reply {
 
   if (has(text, "izin|pbg|slf|imb|permit|simbg|perizinan")) return { text: faq("izin", lang), section: "layanan" };
 
-  const extras: [AddonId, string][] = [
-    ["kolam", "kolam|kolam renang|pool|swimming pool"],
-    ["surya", "panel surya|surya|solar|plts"],
-    ["smart", "smart home|cctv"],
-    ["lanskap", "lanskap|landscape|taman|garden|carport"],
-  ];
-  const asked = extras.filter(([, pattern]) => has(text, pattern)).map(([addon]) => addon);
-  if (asked.length || has(text, "pekerjaan tambahan|add-?ons?|extras")) {
-    return {
-      text: `${id ? "Harga pekerjaan tambahan, di luar biaya fisik bangunan:" : "Prices for extras, on top of the build cost:"}\n${addonLines(lang, asked).join("\n")}\n${id ? "Semuanya bisa ditambahkan di kalkulator estimasi." : "You can add any of them in the estimator."}`,
-      section: "estimasi",
-    };
-  }
+  const extras = addonReply(raw, lang);
+  if (extras) return extras;
 
   if (has(text, "pantau|progres|progress|track|tracking|kurva s|s-curve|laporan|kode proyek|dasbor|dashboard")) {
     return {

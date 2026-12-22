@@ -134,6 +134,9 @@ test("dalam mode AI, hitungan dan kartu tetap dari mesin", () => {
   const style = readModelReply(reply("Uang muka 20 % saat kontrak, lalu tahap pra\u2011konstruksi."), user("bayarnya gimana?"), "id");
   assert.equal(style?.text, "Uang muka 20% saat kontrak, lalu tahap pra-konstruksi.");
 
+  const extras = readModelReply(reply("Untuk harga kolam renang, silakan isi formulir kontak."), user("berapa harga kolam renang?"), "id");
+  assert.ok(extras?.text.includes("Rp185 juta"), "harga yang ada di data tidak dialihkan ke formulir");
+
   const later = readModelReply(reply("Struktur bergaransi sesuai kontrak."), [...user("rumah 200 m2 2 lantai"), { role: "assistant", text: "Ini perkiraan awalnya." }, ...user("garansinya apa saja?")], "id");
   assert.ok(later && !later.card, "pertanyaan umum tidak mengulang kartu estimasi");
 });
