@@ -2473,6 +2473,10 @@
   padding-top: 4px;
 }
 
+.contact-info dd {
+  overflow-wrap: anywhere;
+}
+
 .contact-card {
   padding: clamp(20px, 3vw, 32px);
   border-radius: 22px;
@@ -3051,5 +3055,22 @@
 
   .svc-panel {
     padding-left: 0;
+  }
+}
+
+/* Layar sangat sempit: logo dan tombol bahasa dirapatkan supaya tombol menu tidak keluar layar. */
+@media (max-width: 359px) {
+  .top-bar {
+    gap: 8px;
+    padding-left: 12px;
+  }
+
+  .top .brand {
+    gap: 7px;
+    font-size: 0.9rem;
+  }
+
+  .top .lang button {
+    min-width: 28px;
   }
 }
