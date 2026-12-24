@@ -11,7 +11,7 @@ export const site = {
   since: 2011,
   /** false = situs masih berupa demo: muncul keterangan proyek konsep dan mesin pencari tidak mengindeks. */
   official: false,
-  studio: { name: "ADFA STONES", url: "https://adfa-stones.vercel.app/?ref=sangga-wastu" },
+  studio: { name: "ADFA STONES", url: "https://adfastones.com/?ref=sangga-wastu" },
   address: {
     street: "Jl. Wijaya Kusuma No. 18",
     area: "Kebayoran Baru",

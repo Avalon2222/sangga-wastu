@@ -2,7 +2,7 @@
 
 **Scroll to build.** Website kontraktor design & build yang bangunannya ikut berdiri saat halaman di-scroll: gambar kerja berubah menjadi struktur, lalu menjadi rumah jadi, pintunya terbuka, dan kamera masuk ke ruang dalam. Di bawahnya ada kalkulator estimasi biaya, dasbor pantau proyek, dan asisten tanya jawab yang bisa berhitung.
 
-> **Proyek konsep** rancangan [ADFA STONES](https://adfa-stones.vercel.app/?ref=sangga-wastu). Sangga Wastu adalah nama rekaan. Alamat, kontak, proyek, klien, harga, dan seluruh angka di dalamnya adalah data contoh untuk memperlihatkan cara kerja situsnya.
+> **Proyek konsep** rancangan [ADFA STONES](https://adfastones.com/?ref=sangga-wastu). Sangga Wastu adalah nama rekaan. Alamat, kontak, proyek, klien, harga, dan seluruh angka di dalamnya adalah data contoh untuk memperlihatkan cara kerja situsnya.
 
 Demo: [sangga-wastu.vercel.app](https://sangga-wastu.vercel.app)
 
