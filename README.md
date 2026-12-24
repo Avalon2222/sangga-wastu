@@ -4,7 +4,7 @@
 
 > **Proyek konsep** rancangan [ADFA STONES](https://adfastones.com/?ref=sangga-wastu). Sangga Wastu adalah nama rekaan. Alamat, kontak, proyek, klien, harga, dan seluruh angka di dalamnya adalah data contoh untuk memperlihatkan cara kerja situsnya.
 
-Demo: [sangga-wastu.vercel.app](https://sangga-wastu.vercel.app)
+Demo: [sanggawastu.adfastones.com](https://sanggawastu.adfastones.com)
 
 ![Beranda](docs/screenshots/beranda.jpg)
 
